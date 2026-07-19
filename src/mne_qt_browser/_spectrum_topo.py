@@ -1,0 +1,94 @@
+# License: BSD-3-Clause
+# Copyright the MNE Qt Browser contributors.
+
+"""Qt window for spectrum topography figures."""
+
+from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg
+from matplotlib.figure import Figure
+from mne.viz.backends._utils import _qt_raise_window
+from mne.viz.topo import _plot_topo
+from qtpy.QtCore import Qt
+from qtpy.QtWidgets import QMainWindow
+
+from mne_qt_browser import _spectrum_topo_instances
+from mne_qt_browser._utils import _set_window_flags
+
+
+class _MNESpectrumTopoChild(QMainWindow):
+    """Magnified single-channel spectrum window."""
+
+    def __init__(self, parent):
+        super().__init__(parent)
+        self._closed = False
+        self.setAttribute(Qt.WA_DeleteOnClose, True)
+        _set_window_flags(self)
+        self.figure = Figure(layout=None)
+        self.canvas = FigureCanvasQTAgg(self.figure)
+        self.axes = self.figure.add_subplot()
+        self.setCentralWidget(self.canvas)
+
+    def show(self):  # noqa: D102
+        super().show()
+        _qt_raise_window(self)
+
+    def closeEvent(self, event):  # noqa: D102
+        parent = self.parent()
+        if parent is not None:
+            parent._child_windows.pop(self.figure, None)
+        event.accept()
+        self.deleteLater()
+        self._closed = True
+
+
+class MNESpectrumTopo(QMainWindow):
+    """Qt window containing a Matplotlib spectrum topography."""
+
+    def __init__(self, **plot_kwargs):
+        super().__init__()
+        self._closed = False
+        self._child_windows = dict()
+        self.setAttribute(Qt.WA_DeleteOnClose, True)
+        _set_window_flags(self)
+        self.setWindowTitle("Spectrum topography")
+
+        # Construct Figure and canvas directly. In particular, do not involve
+        # pyplot, whose current backend may be VS Code's inline backend.
+        self.figure = Figure(layout=None)
+        self.canvas = FigureCanvasQTAgg(self.figure)
+        self.setCentralWidget(self.canvas)
+        axes = self.figure.add_axes([0.015, 0.025, 0.97, 0.95])
+        self.figure._current_time = None
+        plot_kwargs.update(
+            axes=axes,
+            create_child_fig=self._create_child_figure,
+            show_child_fig=self._show_child_figure,
+        )
+        fig = _plot_topo(**plot_kwargs)
+        assert fig is self.figure
+        self.canvas.draw()
+
+        _spectrum_topo_instances.append(self)
+
+    def _create_child_figure(self):
+        child = _MNESpectrumTopoChild(self)
+        self._child_windows[child.figure] = child
+        return child.figure, child.axes
+
+    def _show_child_figure(self, fig):
+        child = self._child_windows[fig]
+        child.canvas.draw()
+        child.show()
+
+    def show(self):  # noqa: D102
+        super().show()
+        _qt_raise_window(self)
+
+    def closeEvent(self, event):  # noqa: D102
+        for child in list(self._child_windows.values()):
+            child.close()
+        self._child_windows.clear()
+        if self in _spectrum_topo_instances:
+            _spectrum_topo_instances.remove(self)
+        event.accept()
+        self.deleteLater()
+        self._closed = True

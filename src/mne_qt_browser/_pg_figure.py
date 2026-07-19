@@ -2506,3 +2506,12 @@ def _init_browser(**kwargs):
     browser = MNEQtBrowser(**kwargs)
 
     return browser
+
+
+def _init_spectrum_topo(**kwargs):
+    """Instantiate a Qt window for a spectrum topography."""
+    from mne_qt_browser._spectrum_topo import MNESpectrumTopo
+
+    _setup_ipython()
+    _init_mne_qtapp(pg_app=True)
+    return MNESpectrumTopo(**kwargs)

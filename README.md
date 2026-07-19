@@ -22,6 +22,7 @@ The backend supports plotting for the following MNE-Python methods:
 - [`mne.Epochs.plot()`](https://mne.tools/stable/generated/mne.Epochs.html)
 - [`mne.preprocessing.ICA.plot_sources(raw)`](https://mne.tools/stable/generated/mne.preprocessing.ICA.html)
 - [`mne.preprocessing.ICA.plot_sources(epochs)`](https://mne.tools/stable/generated/mne.preprocessing.ICA.html)
+- [`mne.time_frequency.Spectrum.plot_topo()`](https://mne.tools/stable/generated/mne.time_frequency.Spectrum.html)
 
 The following example demonstrates how to read and plot the [MNE sample](https://mne.tools/stable/generated/mne.datasets.sample.data_path.html) dataset:
 
