@@ -3,15 +3,26 @@
 
 """Qt window for spectrum topography figures."""
 
-from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg
+from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg, NavigationToolbar2QT
 from matplotlib.figure import Figure
 from mne.viz.backends._utils import _qt_raise_window
 from mne.viz.topo import _plot_topo
 from qtpy.QtCore import Qt
-from qtpy.QtWidgets import QMainWindow
+from qtpy.QtGui import QKeySequence
+from qtpy.QtWidgets import QAction, QMainWindow
 
 from mne_qt_browser import _spectrum_topo_instances
 from mne_qt_browser._utils import _set_window_flags
+
+
+def _add_toolbar_and_close_action(window):
+    """Add standard Matplotlib interaction and a native close shortcut."""
+    window.toolbar = NavigationToolbar2QT(window.canvas, window)
+    window.addToolBar(window.toolbar)
+    window._close_action = QAction("Close", window)
+    window._close_action.setShortcut(QKeySequence.Close)
+    window._close_action.triggered.connect(window.close)
+    window.addAction(window._close_action)
 
 
 class _MNESpectrumTopoChild(QMainWindow):
@@ -26,6 +37,7 @@ class _MNESpectrumTopoChild(QMainWindow):
         self.canvas = FigureCanvasQTAgg(self.figure)
         self.axes = self.figure.add_subplot()
         self.setCentralWidget(self.canvas)
+        _add_toolbar_and_close_action(self)
 
     def show(self):  # noqa: D102
         super().show()
@@ -56,6 +68,7 @@ class MNESpectrumTopo(QMainWindow):
         self.figure = Figure(layout=None)
         self.canvas = FigureCanvasQTAgg(self.figure)
         self.setCentralWidget(self.canvas)
+        _add_toolbar_and_close_action(self)
         axes = self.figure.add_axes([0.015, 0.025, 0.97, 0.95])
         self.figure._current_time = None
         plot_kwargs.update(

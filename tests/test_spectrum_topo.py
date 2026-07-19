@@ -11,6 +11,7 @@ import pytest
 from matplotlib.backend_bases import MouseEvent
 from matplotlib.figure import Figure
 from mne.viz.topo import _plot_timeseries, _plot_timeseries_unified, _plot_topo
+from qtpy.QtGui import QKeySequence
 from qtpy.QtWidgets import QApplication, QMainWindow
 
 from mne_qt_browser import _spectrum_topo_instances
@@ -81,6 +82,12 @@ def test_spectrum_topo_window_and_child_lifecycle():
             topo_ax.pos[1] + topo_ax.pos[3] / 2,
         )
         x, y = ax.transData.transform(point)
+
+        event = MouseEvent("motion_notify_event", window.canvas, x, y)
+        window.canvas.callbacks.process("motion_notify_event", event)
+        qapp.processEvents()
+        assert topo_ax._mne_ch_name in window.toolbar.locLabel.text()
+
         event = MouseEvent("button_press_event", window.canvas, x, y, button=1)
         window.canvas.callbacks.process("button_press_event", event)
         qapp.processEvents()
@@ -90,9 +97,36 @@ def test_spectrum_topo_window_and_child_lifecycle():
         assert isinstance(child, QMainWindow)
         assert child.isVisible()
         assert plt.get_fignums() == mpl_figures
-    finally:
-        window.close()
+
+        child_point = tuple(
+            np.mean(limit) for limit in (child.axes.get_xlim(), child.axes.get_ylim())
+        )
+        child_x, child_y = child.axes.transData.transform(child_point)
+        event = MouseEvent("motion_notify_event", child.canvas, child_x, child_y)
+        child.canvas.callbacks.process("motion_notify_event", event)
         qapp.processEvents()
+        message = child.toolbar.locLabel.text()
+        assert "Hz:" in message
+
+        close_sequence = QKeySequence(QKeySequence.Close)
+        assert child._close_action.shortcut() == close_sequence
+        child._close_action.trigger()
+        qapp.processEvents()
+        assert child._closed
+        assert not window._child_windows
+
+        event = MouseEvent("button_press_event", window.canvas, x, y, button=1)
+        window.canvas.callbacks.process("button_press_event", event)
+        qapp.processEvents()
+        child = next(iter(window._child_windows.values()))
+
+        assert window._close_action.shortcut() == close_sequence
+        window._close_action.trigger()
+        qapp.processEvents()
+    finally:
+        if not window._closed:
+            window.close()
+            qapp.processEvents()
 
     assert window._closed
     assert child._closed
