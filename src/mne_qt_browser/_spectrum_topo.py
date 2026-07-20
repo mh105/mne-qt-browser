@@ -3,6 +3,8 @@
 
 """Qt window for spectrum topography figures."""
 
+from contextvars import copy_context
+
 from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg, NavigationToolbar2QT
 from matplotlib.figure import Figure
 from mne.viz.backends._utils import _qt_raise_window
@@ -13,6 +15,26 @@ from qtpy.QtWidgets import QAction, QMainWindow
 
 from mne_qt_browser import _spectrum_topo_instances
 from mne_qt_browser._utils import _set_window_flags
+
+
+def _bind_callbacks_to_context(canvas, context):
+    """Run Matplotlib callbacks in the context that created the window."""
+    process = canvas.callbacks.process
+
+    def process_in_context(*args, **kwargs):
+        return context.copy().run(process, *args, **kwargs)
+
+    canvas.callbacks.process = process_in_context
+    return process_in_context
+
+
+def _unbind_callbacks_from_context(canvas, process_in_context):
+    """Restore Matplotlib's callback dispatcher if it is still wrapped."""
+    if process_in_context is None:
+        return
+    callbacks = canvas.callbacks
+    if vars(callbacks).get("process") is process_in_context:
+        del callbacks.process
 
 
 def _add_toolbar_and_close_action(window):
@@ -35,6 +57,9 @@ class _MNESpectrumTopoChild(QMainWindow):
         _set_window_flags(self)
         self.figure = Figure(layout=None)
         self.canvas = FigureCanvasQTAgg(self.figure)
+        self._process_callbacks = _bind_callbacks_to_context(
+            self.canvas, parent._callback_context
+        )
         self.axes = self.figure.add_subplot()
         self.setCentralWidget(self.canvas)
         _add_toolbar_and_close_action(self)
@@ -47,6 +72,8 @@ class _MNESpectrumTopoChild(QMainWindow):
         parent = self.parent()
         if parent is not None:
             parent._child_windows.pop(self.figure, None)
+        _unbind_callbacks_from_context(self.canvas, self._process_callbacks)
+        self._process_callbacks = None
         self.figure._set_base_canvas()
         event.accept()
         self.deleteLater()
@@ -57,7 +84,9 @@ class MNESpectrumTopo(QMainWindow):
     """Qt window containing a Matplotlib spectrum topography."""
 
     def __init__(self, **plot_kwargs):
+        callback_context = copy_context()
         super().__init__()
+        self._callback_context = callback_context
         self._closed = False
         self._child_windows = dict()
         self.setAttribute(Qt.WA_DeleteOnClose, True)
@@ -68,6 +97,9 @@ class MNESpectrumTopo(QMainWindow):
         # pyplot, whose current backend may be VS Code's inline backend.
         self.figure = Figure(layout=None)
         self.canvas = FigureCanvasQTAgg(self.figure)
+        self._process_callbacks = _bind_callbacks_to_context(
+            self.canvas, self._callback_context
+        )
         self.setCentralWidget(self.canvas)
         _add_toolbar_and_close_action(self)
         axes = self.figure.add_axes([0.015, 0.025, 0.97, 0.95])
@@ -103,6 +135,9 @@ class MNESpectrumTopo(QMainWindow):
         self._child_windows.clear()
         if self in _spectrum_topo_instances:
             _spectrum_topo_instances.remove(self)
+        _unbind_callbacks_from_context(self.canvas, self._process_callbacks)
+        self._process_callbacks = None
+        self._callback_context = None
         self.figure._set_base_canvas()
         event.accept()
         self.deleteLater()
