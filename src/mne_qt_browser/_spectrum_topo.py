@@ -47,6 +47,7 @@ class _MNESpectrumTopoChild(QMainWindow):
         parent = self.parent()
         if parent is not None:
             parent._child_windows.pop(self.figure, None)
+        self.figure._set_base_canvas()
         event.accept()
         self.deleteLater()
         self._closed = True
@@ -102,6 +103,7 @@ class MNESpectrumTopo(QMainWindow):
         self._child_windows.clear()
         if self in _spectrum_topo_instances:
             _spectrum_topo_instances.remove(self)
+        self.figure._set_base_canvas()
         event.accept()
         self.deleteLater()
         self._closed = True

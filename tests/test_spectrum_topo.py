@@ -8,9 +8,10 @@ import matplotlib.pyplot as plt
 import mne
 import numpy as np
 import pytest
-from matplotlib.backend_bases import MouseEvent
+from matplotlib.backend_bases import FigureCanvasBase, MouseEvent
 from matplotlib.figure import Figure
 from mne.viz.topo import _plot_timeseries, _plot_timeseries_unified, _plot_topo
+from qtpy.QtCore import QCoreApplication, QEvent
 from qtpy.QtGui import QKeySequence
 from qtpy.QtWidgets import QApplication, QMainWindow
 
@@ -107,10 +108,15 @@ def test_spectrum_topo_window_and_child_lifecycle():
         qapp.processEvents()
         message = child.toolbar.locLabel.text()
         assert "Hz:" in message
+        callback_errors = []
+        child.canvas.callbacks.exception_handler = callback_errors.append
+        closed_child_figure = child.figure
 
         close_sequence = QKeySequence(QKeySequence.Close)
         assert child._close_action.shortcut() == close_sequence
         child._close_action.trigger()
+        qapp.processEvents()
+        QCoreApplication.sendPostedEvents(None, QEvent.DeferredDelete)
         qapp.processEvents()
         assert child._closed
         assert not window._child_windows
@@ -120,8 +126,21 @@ def test_spectrum_topo_window_and_child_lifecycle():
         qapp.processEvents()
         child = next(iter(window._child_windows.values()))
 
+        child_point = tuple(
+            np.mean(limit) for limit in (child.axes.get_xlim(), child.axes.get_ylim())
+        )
+        child_x, child_y = child.axes.transData.transform(child_point)
+        event = MouseEvent("motion_notify_event", child.canvas, child_x, child_y)
+        child.canvas.callbacks.process("motion_notify_event", event)
+        qapp.processEvents()
+        assert callback_errors == []
+        assert type(closed_child_figure.canvas) is FigureCanvasBase
+
         assert window._close_action.shortcut() == close_sequence
+        closed_figure = window.figure
         window._close_action.trigger()
+        qapp.processEvents()
+        QCoreApplication.sendPostedEvents(None, QEvent.DeferredDelete)
         qapp.processEvents()
     finally:
         if not window._closed:
@@ -132,3 +151,4 @@ def test_spectrum_topo_window_and_child_lifecycle():
     assert child._closed
     assert not window._child_windows
     assert _spectrum_topo_instances == prior_instances
+    assert type(closed_figure.canvas) is FigureCanvasBase
